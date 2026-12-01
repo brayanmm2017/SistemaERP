@@ -1,0 +1,149 @@
+{% extends 'base.html' %}
+{% block titulo %}Nova Venda{% endblock %}
+{% block conteudo %}
+<h1 class="h2 mb-4"><i class="bi bi-cart-plus-fill text-warning"></i> Nova Venda</h1>
+
+<form method="POST" id="formVenda" autocomplete="off">
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card shadow-sm mb-3">
+            <div class="card-header"><i class="bi bi-search"></i> Buscar produto ou serviço</div>
+            <div class="card-body">
+                <input type="text" id="busca" class="form-control form-control-lg" placeholder="Digite o nome do produto, SKU ou serviço..." autofocus>
+                <div id="resultados" class="list-group mt-2"></div>
+            </div>
+        </div>
+        <div class="card shadow-sm">
+            <div class="card-header"><i class="bi bi-cart3"></i> Itens da venda</div>
+            <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light"><tr><th>Item</th><th class="text-end">Preço</th><th style="width:110px">Qtd.</th><th class="text-end">Subtotal</th><th></th></tr></thead>
+                <tbody id="carrinho"></tbody>
+            </table>
+            </div>
+            <div id="vazio" class="text-center text-muted py-4">Nenhum item adicionado.</div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-header"><i class="bi bi-person"></i> Cliente e pagamento</div>
+            <div class="card-body">
+                <div class="mb-3"><label class="form-label" for="cliente_nome">Cliente (opcional)</label>
+                    <input class="form-control" id="cliente_nome" name="cliente_nome" placeholder="Consumidor"></div>
+                <div class="mb-3"><label class="form-label" for="cliente_documento">CPF/CNPJ (opcional)</label>
+                    <input class="form-control" id="cliente_documento" name="cliente_documento"></div>
+                <div class="mb-3"><label class="form-label" for="forma_pagamento">Forma de pagamento</label>
+                    <select class="form-select" id="forma_pagamento" name="forma_pagamento">
+                        {% for f in formas %}<option>{{ f }}</option>{% endfor %}
+                    </select></div>
+                <div class="mb-3"><label class="form-label" for="desconto">Desconto (R$)</label>
+                    <input class="form-control" id="desconto" name="desconto" value="0" inputmode="decimal"></div>
+                <div class="mb-3"><label class="form-label" for="observacao">Observação</label>
+                    <textarea class="form-control" id="observacao" name="observacao" rows="2"></textarea></div>
+                <hr>
+                <div class="d-flex justify-content-between"><span>Subtotal</span><span id="tSub">R$ 0,00</span></div>
+                <div class="d-flex justify-content-between"><span>Desconto</span><span id="tDesc">- R$ 0,00</span></div>
+                <div class="d-flex justify-content-between fw-bold fs-4"><span>Total</span><span id="tTotal">R$ 0,00</span></div>
+                <div id="avisoDesc" class="text-danger small d-none">O desconto não pode ser maior que o subtotal.</div>
+                <div id="campos"></div>
+                <button type="submit" id="btnFinalizar" class="btn btn-success btn-lg w-100 mt-3" disabled>
+                    <i class="bi bi-check-circle-fill"></i> Finalizar e emitir nota</button>
+            </div>
+        </div>
+    </div>
+</div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const cart = new Map(); // 'tipo:id' -> {key, tipo, id, nome, codigo, preco, estoque (null = serviço), qtd}
+    const $ = id => document.getElementById(id);
+    const brl = v => 'R$ ' + v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const num = v => parseFloat(String(v).replace(',', '.')) || 0;
+    const el = (tag, props = {}, ...kids) => {
+        const e = Object.assign(document.createElement(tag), props);
+        kids.forEach(k => e.append(k));
+        return e;
+    };
+
+    let timer;
+    $('busca').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(buscar, 200); });
+    $('busca').addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); const b = $('resultados').querySelector('button'); if (b) b.click(); }
+    });
+
+    async function buscar() {
+        const q = $('busca').value.trim();
+        const box = $('resultados');
+        box.replaceChildren();
+        if (!q) return;
+        const r = await fetch('{{ url_for("main.api_itens_venda") }}?q=' + encodeURIComponent(q));
+        const lista = await r.json();
+        if (!lista.length) { box.append(el('div', {className: 'list-group-item text-muted', textContent: 'Nada encontrado (produtos sem estoque e serviços inativos não aparecem).'})); return; }
+        lista.forEach(p => {
+            const b = el('button', {type: 'button', className: 'list-group-item list-group-item-action d-flex justify-content-between align-items-center'},
+                el('span', {}, el('strong', {textContent: p.nome}), el('small', {className: 'text-muted ms-2', textContent: p.codigo}),
+                   el('span', {className: 'badge ms-2 ' + (p.tipo === 'servico' ? 'bg-info text-dark' : 'bg-secondary'), textContent: p.tipo === 'servico' ? 'Serviço' : 'Produto'})),
+                el('span', {textContent: brl(p.preco) + (p.estoque === null ? '' : ' · ' + p.estoque + ' em estoque')}));
+            b.addEventListener('click', () => { adicionar(p); $('busca').value = ''; box.replaceChildren(); $('busca').focus(); });
+            box.append(b);
+        });
+    }
+
+    function adicionar(p) {
+        const key = p.tipo + ':' + p.id;
+        const it = cart.get(key);
+        if (it) { it.qtd = it.estoque === null ? it.qtd + 1 : Math.min(it.qtd + 1, it.estoque); it.preco = p.preco; it.estoque = p.estoque; }
+        else cart.set(key, {key, tipo: p.tipo, id: p.id, nome: p.nome, codigo: p.codigo, preco: p.preco, estoque: p.estoque, qtd: 1});
+        render();
+    }
+
+    function render() {
+        const tb = $('carrinho'); tb.replaceChildren();
+        cart.forEach(it => {
+            const inp = el('input', {type: 'number', className: 'form-control form-control-sm', min: 1, value: it.qtd}); if (it.estoque !== null) inp.max = it.estoque;
+            inp.addEventListener('input', () => {
+                let v = parseInt(inp.value) || 1;
+                it.qtd = Math.max(1, it.estoque === null ? v : Math.min(v, it.estoque));
+                if (v !== it.qtd) inp.value = it.qtd;
+                totais(); sub.textContent = brl(it.preco * it.qtd);
+            });
+            const sub = el('td', {className: 'text-end', textContent: brl(it.preco * it.qtd)});
+            const del = el('button', {type: 'button', className: 'btn btn-sm btn-outline-danger', title: 'Remover'}, el('i', {className: 'bi bi-trash'}));
+            del.addEventListener('click', () => { cart.delete(it.key); render(); });
+            tb.append(el('tr', {},
+                el('td', {}, el('div', {className: 'fw-semibold', textContent: it.nome}), el('small', {className: 'text-muted', textContent: it.codigo + (it.estoque === null ? ' · serviço' : ' · máx. ' + it.estoque)})),
+                el('td', {className: 'text-end', textContent: brl(it.preco)}),
+                el('td', {}, inp), sub, el('td', {}, del)));
+        });
+        $('vazio').classList.toggle('d-none', cart.size > 0);
+        totais();
+    }
+
+    function totais() {
+        let sub = 0; cart.forEach(it => sub += it.preco * it.qtd);
+        const desc = Math.max(0, num($('desconto').value));
+        const invalido = desc > sub + 0.001;
+        $('tSub').textContent = brl(sub);
+        $('tDesc').textContent = '- ' + brl(desc);
+        $('tTotal').textContent = brl(Math.max(0, sub - desc));
+        $('avisoDesc').classList.toggle('d-none', !invalido);
+        $('btnFinalizar').disabled = cart.size === 0 || invalido;
+    }
+    $('desconto').addEventListener('input', totais);
+
+    // Gera os campos enviados ao servidor (só id e quantidade; o preço é lido do banco)
+    $('formVenda').addEventListener('submit', () => {
+        const c = $('campos'); c.replaceChildren();
+        cart.forEach(it => {
+            c.append(el('input', {type: 'hidden', name: 'item', value: it.key}));
+            c.append(el('input', {type: 'hidden', name: 'quantidade', value: it.qtd}));
+        });
+    });
+    render();
+})();
+</script>
+{% endblock %}

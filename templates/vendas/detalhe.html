@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% block titulo %}Venda #{{ '%06d'|format(venda['id']) }}{% endblock %}
+{% block conteudo %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <h1 class="h2 mb-0">
+        <i class="bi bi-receipt text-primary"></i> Venda #{{ '%06d'|format(venda['id']) }}
+        {% if venda['status'] == 'cancelada' %}<span class="badge bg-danger fs-6 align-middle">Cancelada</span>
+        {% else %}<span class="badge bg-success fs-6 align-middle">Concluída</span>{% endif %}
+    </h1>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('main.lista_vendas') }}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Voltar</a>
+        <a href="{{ url_for('main.nota_venda', id=venda['id']) }}" target="_blank" class="btn btn-dark"><i class="bi bi-printer"></i> Ver / imprimir nota</a>
+        {% if itens|selectattr('servico_id')|list %}
+        <a href="{{ url_for('main.nota_venda', id=venda['id'], tipo='servico') }}" target="_blank" class="btn btn-outline-dark"><i class="bi bi-tools"></i> Nota de serviço</a>
+        {% endif %}
+        {% if venda['status'] == 'concluida' %}
+        <button class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modalCancelar">
+            <i class="bi bi-x-circle"></i> Cancelar venda</button>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card shadow-sm"><div class="card-body">
+            <p class="mb-1 text-muted small">Data</p><p>{{ venda['data_venda']|datahora }}</p>
+            <p class="mb-1 text-muted small">Cliente</p><p>{{ venda['cliente_nome'] or 'Consumidor' }}
+                {% if venda['cliente_documento'] %}<br><small class="text-muted">{{ venda['cliente_documento'] }}</small>{% endif %}</p>
+            <p class="mb-1 text-muted small">Pagamento</p><p>{{ venda['forma_pagamento'] }}</p>
+            {% if venda['observacao'] %}<p class="mb-1 text-muted small">Observação</p><p>{{ venda['observacao'] }}</p>{% endif %}
+            {% if venda['status'] == 'cancelada' %}
+            <p class="mb-1 text-muted small">Cancelada em</p><p class="mb-0">{{ venda['data_cancelamento']|datahora }}</p>{% endif %}
+        </div></div>
+    </div>
+    <div class="col-lg-8">
+        <div class="table-responsive card shadow-sm">
+        <table class="table align-middle mb-0">
+            <thead class="table-dark"><tr><th>Produto</th><th>Cód.</th><th class="text-end">Preço</th><th class="text-center">Qtd.</th><th class="text-end">Subtotal</th></tr></thead>
+            <tbody>
+            {% for it in itens %}
+            <tr><td>{{ it['nome'] }}{% if it['servico_id'] %} <span class="badge bg-info text-dark">Serviço</span>{% endif %}</td><td><code>{{ it['sku'] }}</code></td>
+                <td class="text-end">{{ it['preco_unitario']|brl }}</td>
+                <td class="text-center">{{ it['quantidade'] }}</td>
+                <td class="text-end">{{ it['subtotal']|brl }}</td></tr>
+            {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr><td colspan="4" class="text-end">Subtotal</td><td class="text-end">{{ venda['subtotal']|brl }}</td></tr>
+                <tr><td colspan="4" class="text-end">Desconto</td><td class="text-end">- {{ venda['desconto']|brl }}</td></tr>
+                <tr class="fw-bold fs-5"><td colspan="4" class="text-end">Total</td><td class="text-end">{{ venda['total']|brl }}</td></tr>
+            </tfoot>
+        </table>
+        </div>
+    </div>
+</div>
+
+{% if venda['status'] == 'concluida' %}
+<div class="modal fade" id="modalCancelar" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Cancelar venda #{{ '%06d'|format(venda['id']) }}?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">A nota ficará marcada como <strong>cancelada</strong> e os produtos voltarão ao estoque. Esta ação não pode ser desfeita.</div>
+    <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">Voltar</button>
+        <form method="POST" action="{{ url_for('main.cancelar_venda', id=venda['id']) }}">
+            <button class="btn btn-danger">Sim, cancelar venda</button></form>
+    </div>
+</div></div></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block titulo %}Entrar{% endblock %}
+{% block conteudo %}
+<div class="row justify-content-center">
+  <div class="col-12 col-sm-8 col-md-5 col-lg-4">
+    <div class="card shadow-sm mt-4">
+      <div class="card-body p-4">
+        <h4 class="mb-1"><i class="bi bi-box-seam-fill text-warning"></i> SistEstoque</h4>
+        <p class="text-muted small mb-4">Versão de demonstração. Digite a senha de acesso.</p>
+        <form method="post">
+          <label for="senha" class="form-label">Senha</label>
+          <input type="password" id="senha" name="senha" class="form-control form-control-lg mb-3" autofocus required>
+          <button class="btn btn-warning w-100 btn-lg" type="submit">Entrar</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
